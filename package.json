@@ -1,0 +1,12 @@
+{
+  "name": "invoice-inbox",
+  "version": "1.0.0",
+  "description": "n8n automation that reads, checks and routes invoices for approval, including German and EU e-invoices",
+  "private": true,
+  "scripts": {
+    "start": "n8n start"
+  },
+  "dependencies": {
+    "n8n": "^2.49.7"
+  }
+}

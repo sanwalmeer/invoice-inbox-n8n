@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice Inbox</title>
+<style>
+  :root {
+    --bg: #090c12;
+    --surface: #10141d;
+    --surface-2: #151a25;
+    --line: #212836;
+    --line-soft: #1a202c;
+    --text: #e8ebf2;
+    --muted: #8b94a8;
+    --faint: #5b6478;
+    --accent: #6d7cff;
+    --accent-soft: rgba(109, 124, 255, 0.14);
+    --ok: #34d399;
+    --ok-soft: rgba(52, 211, 153, 0.13);
+    --warn: #f5b041;
+    --warn-soft: rgba(245, 176, 65, 0.13);
+    --bad: #fb7185;
+    --bad-soft: rgba(251, 113, 133, 0.13);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    color: var(--text);
+    background: linear-gradient(180deg, #0d1220 0, var(--bg) 420px) fixed, var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; }
+
+  /* Top bar */
+  .bar {
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px;
+    padding: 14px 32px; border-bottom: 1px solid var(--line-soft);
+    background: rgba(9, 12, 18, 0.82); backdrop-filter: blur(12px);
+  }
+  .logo { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .bar h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  .bar .sub { color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--surface); }
+  .seg button { all: unset; cursor: pointer; padding: 6px 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .seg button.on { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .conn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; color: var(--muted); }
+  .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .conn.live { color: var(--text); }
+  .conn.live i { background: var(--ok); animation: pulse 2s infinite; }
+  .conn.down i { background: var(--bad); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.6); } 70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); } 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); } }
+
+  .wrap { max-width: 1480px; margin: 0 auto; padding: 24px 32px 56px; display: grid; gap: 18px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  .card-head { display: flex; align-items: center; gap: 10px; padding: 16px 20px 0; }
+  .card-head h2 { font-size: 12px; margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: 0.09em; font-weight: 650; }
+  .card-head .right { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+  /* Summary numbers */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .kpi { padding: 18px 20px; display: flex; gap: 14px; align-items: center; }
+  .kpi .ic { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; flex: none; background: var(--tint); color: var(--tone); }
+  .kpi .label { color: var(--muted); font-size: 13px; }
+  .kpi .value { font-size: 26px; font-weight: 680; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .kpi .hint { color: var(--faint); font-size: 12.5px; }
+
+  /* Upload + live workflow */
+  .stage { display: grid; grid-template-columns: 320px 1fr; gap: 18px; }
+  .drop {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+    padding: 24px; cursor: pointer; border: 1.5px dashed #33405a; background: var(--surface); transition: 0.18s; min-height: 300px;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .up { width: 52px; height: 52px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin-bottom: 8px; }
+  .drop .big { font-size: 16.5px; font-weight: 650; }
+  .drop .small { color: var(--muted); font-size: 13.5px; }
+  .formats { display: flex; gap: 6px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+  .tag { padding: 3px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+
+  .flow svg { display: block; width: 100%; height: auto; }
+  .flow-foot { display: flex; align-items: center; gap: 10px; padding: 0 20px 16px; color: var(--muted); font-size: 13.5px; min-height: 38px; }
+  .flow-foot b { color: var(--text); font-weight: 650; }
+  /* Workflow canvas, drawn like the n8n editor */
+  .dotgrid { fill: #1d2433; }
+  .node .box { fill: var(--surface-2); stroke: #2b3447; stroke-width: 1.5; transition: 0.25s; }
+  .node .glyph { stroke: var(--muted); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: 0.25s; }
+  .node .spin { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 46 170; opacity: 0; }
+  .node .halo { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .node .name { fill: var(--text); font-size: 12px; font-weight: 640; text-anchor: middle; }
+  .node .info { fill: var(--muted); font-size: 10.5px; text-anchor: middle; transition: fill 0.25s; }
+  .node .badge { opacity: 0; transition: opacity 0.2s; }
+  .node .badge circle { fill: var(--ok); stroke: var(--surface); stroke-width: 2.5; }
+  .node .badge text { fill: #06170f; font-size: 11px; font-weight: 800; text-anchor: middle; }
+  .node.listen .halo { animation: halo 2.2s ease-out infinite; }
+  .node.listen .glyph { stroke: var(--accent); }
+  @keyframes halo { 0% { opacity: 0.75; transform: scale(1); } 100% { opacity: 0; transform: scale(1.38); } }
+  .node.active .box { stroke: var(--accent); fill: #181d36; filter: drop-shadow(0 0 12px rgba(109, 124, 255, 0.65)); }
+  .node.active .glyph { stroke: #cdd2ff; }
+  .node.active .spin { opacity: 1; animation: spin 0.85s linear infinite; }
+  .node.active .info { fill: var(--text); }
+  @keyframes spin { to { stroke-dashoffset: -216; } }
+  .node.done .box { stroke: rgba(52, 211, 153, 0.6); }
+  .node.done .glyph { stroke: var(--text); }
+  .node.done .badge, .node.fail .badge { opacity: 1; }
+  .node.done .info { fill: var(--text); }
+  .node.warn .box { stroke: rgba(245, 176, 65, 0.75); }
+  .node.warn .badge circle { fill: var(--warn); }
+  .node.warn .info { fill: var(--warn); }
+  .node.fail .box { stroke: var(--bad); }
+  .node.fail .badge circle { fill: var(--bad); }
+  .node.fail .info { fill: var(--bad); }
+  .node.skip { opacity: 0.26; }
+  .edge { fill: none; stroke: #2b3447; stroke-width: 2; transition: stroke 0.25s; }
+  .edge.active { stroke: var(--accent); stroke-dasharray: 5 5; animation: dash 0.45s linear infinite; }
+  .edge.done { stroke: var(--ok); }
+  .edge.skip { opacity: 0.22; }
+  @keyframes dash { to { stroke-dashoffset: -10; } }
+  .port { fill: #3b465c; }
+  .packet { fill: #fff; opacity: 0; filter: drop-shadow(0 0 5px var(--accent)) drop-shadow(0 0 12px var(--accent)); }
+  .branch { fill: var(--faint); font-size: 10px; text-transform: uppercase; letter-spacing: 0.09em; font-weight: 650; text-anchor: middle; }
+
+  /* Result of the selected invoice */
+  .result { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; }
+  .fields { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; margin: 14px 20px 20px; background: var(--line-soft); border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; }
+  .field { background: var(--surface); padding: 12px 14px; min-height: 64px; }
+  .field .k { color: var(--muted); font-size: 12px; }
+  .field .v { font-weight: 620; margin-top: 3px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; opacity: 0; transform: translateY(4px); transition: 0.35s; }
+  .field.in .v { opacity: 1; transform: none; }
+  .field .v.empty { color: var(--faint); font-weight: 400; }
+  .checks { list-style: none; margin: 14px 20px 20px; padding: 0; display: grid; gap: 9px; }
+  .checks li { display: flex; align-items: center; gap: 11px; font-size: 14px; color: var(--muted); opacity: 0.45; transition: 0.3s; }
+  .checks li .m { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 12px; font-weight: 800; flex: none; }
+  .checks li.pass, .checks li.problem { opacity: 1; color: var(--text); }
+  .checks li.pass .m { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+  .checks li.problem .m { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
+  .checks li.problem { color: var(--warn); }
+
+  /* Invoice list */
+  .filters { display: flex; gap: 4px; margin-left: auto; }
+  .filters button { all: unset; cursor: pointer; padding: 5px 11px; border-radius: 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .filters button.on { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th { text-align: left; font-size: 12px; color: var(--faint); text-transform: uppercase; letter-spacing: 0.08em; padding: 10px 20px; font-weight: 650; border-bottom: 1px solid var(--line); }
+  td { padding: 13px 20px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+  tbody tr { cursor: pointer; transition: background 0.15s; }
+  tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+  tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  tbody tr:last-child td { border-bottom: none; }
+  tr.new { animation: arrive 2.4s ease-out; }
+  @keyframes arrive { 0% { background: rgba(109, 124, 255, 0.32); } 100% { background: transparent; } }
+  .strong { font-weight: 640; }
+  .meta { color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 620; white-space: nowrap; background: var(--surface-2); color: var(--muted); }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .chip.plain::before { display: none; }
+  .chip.ok { background: var(--ok-soft); color: var(--ok); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .issues { color: var(--warn); font-size: 13.5px; }
+  .clean { color: var(--ok); font-size: 13.5px; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .btn { all: unset; cursor: pointer; padding: 6px 13px; border-radius: 8px; font-size: 13px; font-weight: 640; border: 1px solid var(--line); transition: 0.15s; white-space: nowrap; }
+  .btn.approve { background: var(--ok); color: #052318; border-color: transparent; }
+  .btn.approve:hover { filter: brightness(1.08); }
+  .btn.reject:hover { border-color: var(--bad); color: var(--bad); }
+  .btn[disabled] { opacity: 0.5; pointer-events: none; }
+  .empty { text-align: center; color: var(--muted); padding: 44px 16px; }
+  .toast { position: fixed; right: 24px; bottom: 24px; padding: 13px 16px; border-radius: 11px; background: #171d2a; border: 1px solid var(--line); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5); transform: translateY(16px); opacity: 0; transition: 0.25s; max-width: 400px; pointer-events: none; }
+  .toast.show { transform: none; opacity: 1; }
+  .toast.err { border-color: var(--bad); }
+  footer { color: var(--faint); font-size: 12.5px; text-align: center; }
+
+  @media (max-width: 1100px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .stage, .result { grid-template-columns: 1fr; }
+    .drop { min-height: 180px; }
+    .fields { grid-template-columns: repeat(2, 1fr); }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="logo">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14l-3-2-2 2-2-2-2 2-2-2-2 2z"/><path d="M9 9h6M9 13h6"/></svg>
+  </div>
+  <div>
+    <h1 data-t="title">Invoice Inbox</h1>
+    <div class="sub" data-t="subtitle">Invoices read, checked and ready for approval, automatically</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="seg" id="lang"><button data-lang="en" class="on">EN</button><button data-lang="de">DE</button></div>
+  <div class="conn" id="conn"><i></i><span id="connText">Connecting</span></div>
+</div>
+
+<div class="wrap">
+  <section class="kpis">
+    <div class="card kpi" style="--tint: var(--accent-soft); --tone: var(--accent)">
+      <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div>
+      <div><div class="label" data-t="kpiTotal">Invoices processed</div><div class="value" id="kTotal">0</div><div class="hint" data-t="kpiTotalHint">No manual typing</div></div>
+    </div>
+    <div class="card kpi" style="--tint: var(--warn-soft); --tone: var(--warn)">
+      <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+      <div><div class="label" data-t="kpiWaiting">Waiting for approval</div><div class="value" id="kWaiting">0</div><div class="hint" id="kWaitingHint">&nbsp;</div></div>
+    </div>
+    <div class="card kpi" style="--tint: var(--ok-soft); --tone: var(--ok)">
+      <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 9.5"/></svg></div>
+      <div><div class="label" data-t="kpiApproved">Approved value</div><div class="value" id="kApproved">0</div><div class="hint" id="kApprovedHint">&nbsp;</div></div>
+    </div>
+    <div class="card kpi" style="--tint: var(--bad-soft); --tone: var(--bad)">
+      <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></div>
+      <div><div class="label" data-t="kpiFlagged">Problems caught</div><div class="value" id="kFlagged">0</div><div class="hint" data-t="kpiFlaggedHint">Before anyone paid</div></div>
+    </div>
+  </section>
+
+  <section class="stage">
+    <label class="card drop" id="drop">
+      <input type="file" id="file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden multiple>
+      <div class="up"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div>
+      <div class="big" data-t="dropBig">Drop an invoice here</div>
+      <div class="small" data-t="dropSmall">or click to choose a file</div>
+      <div class="formats"><span class="tag">XRechnung XML</span><span class="tag">ZUGFeRD PDF</span><span class="tag" data-t="tagPdf">Any PDF</span></div>
+    </label>
+
+    <div class="card flow">
+      <div class="card-head"><h2 data-t="flowTitle">Live workflow</h2><div class="right" data-t="flowRight">Running in n8n</div></div>
+      <svg viewBox="0 0 1110 316" id="flow" role="img" aria-label="Workflow">
+        <defs><pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" class="dotgrid"/></pattern></defs>
+        <rect x="14" y="6" width="1082" height="304" rx="10" fill="url(#dots)"/>
+        <g id="edges"></g>
+        <text class="branch" x="445" y="20" data-t="brXml">E-invoice</text>
+        <text class="branch" x="445" y="198" data-t="brAi">Ordinary PDF</text>
+        <g id="nodes"></g>
+        <circle class="packet" id="packet" r="5"/>
+      </svg>
+      <div class="flow-foot" id="flowFoot"><span data-t="idle">Waiting for the next invoice.</span></div>
+    </div>
+  </section>
+
+  <section class="result">
+    <div class="card">
+      <div class="card-head"><h2 data-t="fieldsTitle">Data read from the invoice</h2><div class="right" id="fieldsRight"></div></div>
+      <div class="fields" id="fields"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2 data-t="checksTitle">Automatic checks</h2><div class="right" id="checksRight"></div></div>
+      <ul class="checks" id="checks"></ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 data-t="tableTitle">Invoices</h2>
+      <div class="filters" id="filters">
+        <button data-f="all" class="on" data-t="fAll">All</button>
+        <button data-f="pending" data-t="fPending">Waiting</button>
+        <button data-f="approved" data-t="fApproved">Approved</button>
+        <button data-f="rejected" data-t="fRejected">Rejected</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr>
+        <th data-t="thVendor">Vendor</th><th data-t="thInvoice">Invoice</th><th class="hide-sm" data-t="thSource">Read from</th>
+        <th data-t="thChecks">Checks</th><th class="num" data-t="thAmount">Amount</th><th data-t="thStatus">Status</th><th></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" data-t="empty">No invoices yet. Drop one above to see it processed.</div>
+  </section>
+
+  <footer data-t="footer">Built with n8n. Runs on your own computer, so invoice data stays with you.</footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- Settings ----------
+// Address of your n8n. Change it here, or open the page with ?api=https://your-n8n-address
+const API = (new URLSearchParams(location.search).get('api') || 'http://localhost:5678').replace(/\/$/, '') + '/webhook/invoice-inbox';
+const REFRESH_MS = 4000;
+const STEP_MS = 330;   // how long each node stays lit while the result is replayed
+const PACKET_MS = 260; // how long the dot takes to travel between two nodes
+
+// ---------- Text in both languages ----------
+const T = {
+  en: {
+    title: 'Invoice Inbox', subtitle: 'Invoices read, checked and ready for approval, automatically',
+    kpiTotal: 'Invoices processed', kpiTotalHint: 'No manual typing', kpiWaiting: 'Waiting for approval',
+    kpiApproved: 'Approved value', kpiFlagged: 'Problems caught', kpiFlaggedHint: 'Before anyone paid',
+    dropBig: 'Drop an invoice here', dropSmall: 'or click to choose a file', tagPdf: 'Any PDF',
+    flowTitle: 'Live workflow', flowRight: 'Running in n8n', brXml: 'E-invoice', brAi: 'Ordinary PDF',
+    idle: 'Waiting for the next invoice.', sending: 'n8n is working on', finished: 'processed by n8n in', sec: 's',
+    nTrigger: 'Invoice in', nDetect: 'Detect format', nRoute: 'Plain PDF?', nXml: 'Read XML', nAi: 'AI reads PDF', nTidy: 'Tidy answer',
+    nFields: 'Invoice fields', nDup: 'Find duplicates', nCheck: 'Run checks', nSave: 'Save invoice', nApprove: 'Approval',
+    iListening: 'listening', iEinv: 'e-invoice', iNoCopy: 'none found', iCopy: 'copy found', iFieldsN: 'fields', iAsked: 'asked Gemini', step: 'Step',
+    iWaiting: 'waiting', iXmlFields: 'fields from XML', iAiFields: 'fields by AI', iNoProblems: 'all passed',
+    iProblem: 'problem found', iProblems: 'problems found', iSaved: 'stored in n8n', iAsk: 'needs a person',
+    iPlainPdf: 'ordinary PDF', iFailed: 'stopped here', iSkipped: 'not needed',
+    fieldsTitle: 'Data read from the invoice', checksTitle: 'Automatic checks',
+    fVendor: 'Vendor', fVat: 'Vendor tax ID', fBuyer: 'Billed to', fNumber: 'Invoice number', fDate: 'Invoice date',
+    fDue: 'Due date', fNet: 'Net', fTax: 'Tax', fGross: 'Total', fCurrency: 'Currency', none: 'not on the invoice',
+    cComplete: 'All required fields are present', cTotals: 'Net + tax equals the total', cVat: 'Vendor tax ID is present',
+    cDup: 'Not a duplicate of an earlier invoice', cDue: 'Payment date has not passed',
+    cCompleteBad: 'A required field is missing', cTotalsBad: 'Net + tax does not equal the total', cVatBad: 'Vendor tax ID is missing',
+    cDupBad: 'Duplicate of an earlier invoice', cDueBad: 'Payment date has already passed',
+    passed: 'passed', of: 'of',
+    tableTitle: 'Invoices', fAll: 'All', fPending: 'Waiting', fApproved: 'Approved', fRejected: 'Rejected',
+    thVendor: 'Vendor', thInvoice: 'Invoice', thSource: 'Read from', thChecks: 'Checks', thAmount: 'Amount', thStatus: 'Status',
+    empty: 'No invoices yet. Drop one above to see it processed.',
+    footer: 'Built with n8n. Runs on your own computer, so invoice data stays with you.',
+    live: 'Connected to n8n', offline: 'n8n not reachable', approve: 'Approve', reject: 'Reject',
+    pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', allGood: 'All checks passed',
+    due: 'Due', net: 'net', tax: 'tax', invoicesN: 'invoices', failed: 'Could not process the file',
+    srcXml: 'XRechnung XML', srcZf: 'ZUGFeRD PDF', srcAi: 'PDF read by AI',
+  },
+  de: {
+    title: 'Rechnungseingang', subtitle: 'Rechnungen automatisch gelesen, geprüft und zur Freigabe bereit',
+    kpiTotal: 'Verarbeitete Rechnungen', kpiTotalHint: 'Kein manuelles Abtippen', kpiWaiting: 'Warten auf Freigabe',
+    kpiApproved: 'Freigegebener Betrag', kpiFlagged: 'Erkannte Probleme', kpiFlaggedHint: 'Bevor jemand bezahlt hat',
+    dropBig: 'Rechnung hier ablegen', dropSmall: 'oder klicken und Datei auswählen', tagPdf: 'Jedes PDF',
+    flowTitle: 'Live-Workflow', flowRight: 'Läuft in n8n', brXml: 'E-Rechnung', brAi: 'Normales PDF',
+    idle: 'Wartet auf die nächste Rechnung.', sending: 'n8n verarbeitet', finished: 'von n8n verarbeitet in', sec: 's',
+    nTrigger: 'Eingang', nDetect: 'Format erkennen', nRoute: 'Normales PDF?', nXml: 'XML lesen', nAi: 'KI liest PDF', nTidy: 'Antwort ordnen',
+    nFields: 'Rechnungsfelder', nDup: 'Dubletten suchen', nCheck: 'Prüfen', nSave: 'Speichern', nApprove: 'Freigabe',
+    iListening: 'wartet', iEinv: 'E-Rechnung', iNoCopy: 'keine gefunden', iCopy: 'Dublette', iFieldsN: 'Felder', iAsked: 'Gemini gefragt', step: 'Schritt',
+    iWaiting: 'wartet', iXmlFields: 'Felder aus XML', iAiFields: 'Felder per KI', iNoProblems: 'alles bestanden',
+    iProblem: 'Problem', iProblems: 'Probleme', iSaved: 'gespeichert', iAsk: 'wartet auf Person',
+    iPlainPdf: 'normales PDF', iFailed: 'hier gestoppt', iSkipped: 'nicht nötig',
+    fieldsTitle: 'Aus der Rechnung gelesene Daten', checksTitle: 'Automatische Prüfungen',
+    fVendor: 'Lieferant', fVat: 'USt-IdNr. Lieferant', fBuyer: 'Rechnung an', fNumber: 'Rechnungsnummer', fDate: 'Rechnungsdatum',
+    fDue: 'Fällig am', fNet: 'Netto', fTax: 'USt', fGross: 'Gesamt', fCurrency: 'Währung', none: 'nicht auf der Rechnung',
+    cComplete: 'Alle Pflichtfelder vorhanden', cTotals: 'Netto + USt ergibt den Gesamtbetrag', cVat: 'USt-IdNr. des Lieferanten vorhanden',
+    cDup: 'Keine Dublette einer früheren Rechnung', cDue: 'Zahlungsziel nicht überschritten',
+    cCompleteBad: 'Ein Pflichtfeld fehlt', cTotalsBad: 'Netto + USt ergibt nicht den Gesamtbetrag', cVatBad: 'USt-IdNr. des Lieferanten fehlt',
+    cDupBad: 'Dublette einer früheren Rechnung', cDueBad: 'Zahlungsziel bereits überschritten',
+    passed: 'bestanden', of: 'von',
+    tableTitle: 'Rechnungen', fAll: 'Alle', fPending: 'Offen', fApproved: 'Freigegeben', fRejected: 'Abgelehnt',
+    thVendor: 'Lieferant', thInvoice: 'Rechnung', thSource: 'Gelesen aus', thChecks: 'Prüfungen', thAmount: 'Betrag', thStatus: 'Status',
+    empty: 'Noch keine Rechnungen. Oben eine Datei ablegen, um die Verarbeitung zu sehen.',
+    footer: 'Gebaut mit n8n. Läuft auf Ihrem eigenen Rechner, die Rechnungsdaten bleiben bei Ihnen.',
+    live: 'Mit n8n verbunden', offline: 'n8n nicht erreichbar', approve: 'Freigeben', reject: 'Ablehnen',
+    pending: 'Offen', approved: 'Freigegeben', rejected: 'Abgelehnt', allGood: 'Alle Prüfungen bestanden',
+    due: 'Fällig', net: 'netto', tax: 'USt', invoicesN: 'Rechnungen', failed: 'Datei konnte nicht verarbeitet werden',
+    srcXml: 'XRechnung XML', srcZf: 'ZUGFeRD PDF', srcAi: 'PDF, von KI gelesen',
+  },
+};
+// The five checks. Each lists the problem codes the workflow can send for it.
+const CHECKS = [
+  { key: 'cComplete', codes: ['missing_invoice_number', 'missing_vendor', 'missing_date', 'missing_total'] },
+  { key: 'cTotals', codes: ['total_mismatch'] },
+  { key: 'cVat', codes: ['missing_vat_id'] },
+  { key: 'cDup', codes: ['duplicate'] },
+  { key: 'cDue', codes: ['overdue'] },
+];
+const FIELDS = [
+  ['fVendor', 'vendor'], ['fVat', 'vendorVatId'], ['fBuyer', 'buyer'], ['fNumber', 'invoiceNumber'], ['fDate', 'invoiceDate', 'date'],
+  ['fDue', 'dueDate', 'date'], ['fNet', 'net', 'money'], ['fTax', 'tax', 'money'], ['fGross', 'gross', 'money'], ['fCurrency', 'currency'],
+];
+// The workflow diagram: one entry per n8n node, in the same order as the real workflow.
+const NODES = [
+  { id: 'trigger', x: 30, y: 118, t: 'nTrigger', icon: 'M4 13v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5M12 4v10M8 10l4 4 4-4' },
+  { id: 'detect', x: 140, y: 118, t: 'nDetect', icon: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4' },
+  { id: 'route', x: 250, y: 118, t: 'nRoute', icon: 'M3 12h6l4-6h7M9 12l4 6h7M17 3l3 3-3 3M17 15l3 3-3 3' },
+  { id: 'xml', x: 415, y: 28, t: 'nXml', icon: 'M9 8l-4 4 4 4M15 8l4 4-4 4' },
+  { id: 'ai', x: 360, y: 206, t: 'nAi', icon: 'M12 4l1.8 4.6L18 10l-4.2 1.4L12 16l-1.8-4.6L6 10l4.2-1.4zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z' },
+  { id: 'tidy', x: 470, y: 206, t: 'nTidy', icon: 'M5 7h14M5 12h9M5 17h12' },
+  { id: 'fields', x: 580, y: 118, t: 'nFields', icon: 'M4 6h5l4 6h7M4 18h5l4-6M17 9l3 3-3 3' },
+  { id: 'dup', x: 690, y: 118, t: 'nDup', icon: 'M9 9h10v10H9zM5 15V5h10' },
+  { id: 'check', x: 800, y: 118, t: 'nCheck', icon: 'M12 4l7 3v5c0 4-3 6.5-7 8-4-1.5-7-4-7-8V7zM9 12l2.2 2.2L15 10.5' },
+  { id: 'save', x: 910, y: 118, t: 'nSave', icon: 'M5 7c0-1.7 3-3 7-3s7 1.3 7 3-3 3-7 3-7-1.3-7-3zM5 7v10c0 1.7 3 3 7 3s7-1.3 7-3V7M5 12c0 1.7 3 3 7 3s7-1.3 7-3' },
+  { id: 'approve', x: 1020, y: 118, t: 'nApprove', icon: 'M12 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM5 20c1-3.5 4-5 7-5s6 1.5 7 5' },
+];
+const EDGES = [['trigger', 'detect'], ['detect', 'route'], ['route', 'xml'], ['route', 'ai'], ['xml', 'fields'], ['ai', 'tidy'],
+  ['tidy', 'fields'], ['fields', 'dup'], ['dup', 'check'], ['check', 'save'], ['save', 'approve']];
+
+let lang = localStorage.getItem('inboxLang') || 'en';
+let filter = 'all';
+let invoices = [];
+let knownIds = null;
+let selected = null;   // invoice shown in the workflow and result panels
+let busy = false;      // true while an upload is being shown
+const $ = (id) => document.getElementById(id);
+const t = (k) => T[lang][k] || k;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const locale = () => (lang === 'de' ? 'de-DE' : 'en-US');
+
+function money(v, cur) {
+  if (v === null || v === undefined || v === '' || isNaN(Number(v))) return '';
+  try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: cur || 'EUR' }).format(Number(v)); }
+  catch { return Number(v).toFixed(2) + ' ' + (cur || ''); }
+}
+function day(s) {
+  if (!s) return '';
+  const d = new Date(s);
+  return isNaN(d) ? String(s) : d.toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' });
+}
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text; // textContent keeps invoice text from being run as HTML
+  return n;
+}
+const flagList = (inv) => String((inv && inv.flags) || '').split(',').map((s) => s.trim()).filter(Boolean);
+const short = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
+
+// ---------- Workflow diagram ----------
+const SVG = 'http://www.w3.org/2000/svg';
+const BOX = 60; // size of a node square
+function svg(tag, attrs, text) {
+  const n = document.createElementNS(SVG, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function buildFlow() {
+  const at = Object.fromEntries(NODES.map((n) => [n.id, n]));
+  for (const [a, b] of EDGES) {
+    const x1 = at[a].x + BOX, y1 = at[a].y + BOX / 2, x2 = at[b].x, y2 = at[b].y + BOX / 2, bend = (x2 - x1) / 2;
+    $('edges').append(svg('path', { class: 'edge', id: `e-${a}-${b}`, d: `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}` }),
+      svg('circle', { class: 'port', cx: x1, cy: y1, r: 3.5 }), svg('circle', { class: 'port', cx: x2, cy: y2, r: 3.5 }));
+  }
+  for (const n of NODES) {
+    const g = svg('g', { class: 'node', id: 'n-' + n.id, transform: `translate(${n.x} ${n.y})` });
+    // The first node is the trigger, so it gets the rounded left side n8n uses for triggers.
+    const shape = n.id === 'trigger' ? { d: 'M30 0H46A14 14 0 0 1 60 14V46A14 14 0 0 1 46 60H30A30 30 0 0 1 30 0Z' } : null;
+    g.append(svg('rect', { class: 'halo', width: BOX, height: BOX, rx: 14 }));
+    g.append(shape ? svg('path', { class: 'box', ...shape }) : svg('rect', { class: 'box', width: BOX, height: BOX, rx: 14 }));
+    g.append(svg('rect', { class: 'spin', width: BOX, height: BOX, rx: 14 }));
+    g.append(svg('path', { class: 'glyph', d: n.icon, transform: 'translate(18 18)' }));
+    const badge = svg('g', { class: 'badge', transform: `translate(${BOX - 4} 4)` });
+    badge.append(svg('circle', { r: 9 }), svg('text', { y: 4, id: 'b-' + n.id }, ''));
+    g.append(badge);
+    g.append(svg('text', { class: 'name', x: BOX / 2, y: BOX + 17, 'data-t': n.t }, t(n.t)));
+    g.append(svg('text', { class: 'info', x: BOX / 2, y: BOX + 31, id: 'i-' + n.id }, ''));
+    $('nodes').append(g);
+  }
+}
+function setNode(id, state, info) {
+  $('n-' + id).setAttribute('class', 'node ' + (state || ''));
+  $('b-' + id).textContent = /fail/.test(state) ? '×' : /warn/.test(state) ? '!' : '✓';
+  if (info !== undefined) $('i-' + id).textContent = short(info, 18);
+}
+function setEdge(id, state) { $('e-' + id).setAttribute('class', 'edge ' + (state || '')); }
+function resetFlow() {
+  NODES.forEach((n) => setNode(n.id, '', ''));
+  setNode('trigger', 'listen', t('iListening')); // the trigger pulses while it waits for the next invoice
+  document.querySelectorAll('#flow .edge').forEach((e) => e.setAttribute('class', 'edge'));
+}
+function foot(nodes) { $('flowFoot').replaceChildren(...nodes); }
+// Moves the glowing dot along a connection, the way data moves from one node to the next.
+function travel(edgeId) {
+  const path = $('e-' + edgeId), dot = $('packet'), len = path.getTotalLength();
+  return new Promise((done) => {
+    const start = performance.now();
+    dot.style.opacity = 1;
+    const frame = (now) => {
+      const k = Math.min(1, (now - start) / PACKET_MS);
+      const p = path.getPointAtLength(len * k);
+      dot.setAttribute('cx', p.x);
+      dot.setAttribute('cy', p.y);
+      if (k < 1) requestAnimationFrame(frame); else { dot.style.opacity = 0; done(); }
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+// The nodes an invoice went through, taken from the real answer n8n sent back.
+function pathFor(inv) {
+  const isAi = inv.source === 'ai';
+  const count = FIELDS.filter(([, key]) => inv[key] !== null && inv[key] !== undefined && inv[key] !== '').length;
+  const flags = flagList(inv);
+  const problems = CHECKS.filter((c) => c.codes.some((x) => flags.includes(x))).length;
+  const format = { xrechnung: 'XRechnung XML', zugferd: 'ZUGFeRD PDF', ai: t('iPlainPdf') }[inv.source] || inv.source;
+  const read = isAi
+    ? [{ node: 'ai', edge: 'route-ai', info: t('iAsked') }, { node: 'tidy', edge: 'ai-tidy', info: count + ' ' + t('iFieldsN'), reveal: 'fields' }]
+    : [{ node: 'xml', edge: 'route-xml', info: count + ' ' + t('iFieldsN'), reveal: 'fields' }];
+  return {
+    skipNodes: isAi ? ['xml'] : ['ai', 'tidy'],
+    skipEdges: isAi ? ['route-xml', 'xml-fields'] : ['route-ai', 'ai-tidy', 'tidy-fields'],
+    steps: [
+      { node: 'trigger', info: inv.fileName || '' },
+      { node: 'detect', edge: 'trigger-detect', info: format },
+      { node: 'route', edge: 'detect-route', info: isAi ? t('iPlainPdf') : t('iEinv'), branch: true },
+      ...read,
+      { node: 'fields', edge: isAi ? 'tidy-fields' : 'xml-fields', info: inv.vendor || '' },
+      { node: 'dup', edge: 'fields-dup', info: flags.includes('duplicate') ? t('iCopy') : t('iNoCopy'), warn: flags.includes('duplicate') },
+      { node: 'check', edge: 'dup-check', warn: problems > 0, reveal: 'checks',
+        info: problems ? problems + ' ' + t(problems === 1 ? 'iProblem' : 'iProblems') : t('iNoProblems') },
+      { node: 'save', edge: 'check-save', info: t('iSaved') },
+      { node: 'approve', edge: 'save-approve', info: inv.status === 'pending' ? t('iAsk') : t(inv.status), hold: inv.status === 'pending' },
+    ],
+  };
+}
+// Runs through the nodes one after another (animate = true) or shows the end state at once.
+async function showPath(inv, animate) {
+  resetFlow();
+  showFields(inv, false);
+  showChecks(inv, false);
+  const { steps, skipNodes, skipEdges } = pathFor(inv);
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    if (s.edge) {
+      setEdge(s.edge, 'active');
+      if (animate) await travel(s.edge);
+      setEdge(s.edge, 'done');
+    }
+    setNode(s.node, 'active', s.info);
+    if (animate) foot([document.createTextNode(`${t('step')} ${i + 1} ${t('of')} ${steps.length} · `), el('b', '', t(NODES.find((n) => n.id === s.node).t))]);
+    if (s.branch) { skipNodes.forEach((n) => setNode(n, 'skip', t('iSkipped'))); skipEdges.forEach((e) => setEdge(e, 'skip')); }
+    if (s.reveal === 'fields') await showFields(inv, true, animate);
+    if (s.reveal === 'checks') await showChecks(inv, true, animate);
+    if (animate) await wait(STEP_MS);
+    setNode(s.node, s.hold ? 'active' : s.warn ? 'done warn' : 'done', s.info);
+  }
+}
+
+// ---------- Result panels ----------
+function buildPanels() {
+  $('fields').replaceChildren(...FIELDS.map(([label]) => {
+    const f = el('div', 'field');
+    f.append(el('div', 'k', t(label)), el('div', 'v', ''));
+    return f;
+  }));
+  $('checks').replaceChildren(...CHECKS.map((c) => {
+    const li = el('li');
+    li.append(el('span', 'm', ''), el('span', '', t(c.key)));
+    return li;
+  }));
+  $('fieldsRight').textContent = '';
+  $('checksRight').textContent = '';
+}
+async function showFields(inv, filled, animate) {
+  const cells = [...$('fields').children];
+  if (!filled) { cells.forEach((c) => c.classList.remove('in')); $('fieldsRight').textContent = ''; return; }
+  $('fieldsRight').textContent = { xrechnung: t('srcXml'), zugferd: t('srcZf'), ai: t('srcAi') }[inv.source] || '';
+  for (let i = 0; i < FIELDS.length; i++) {
+    const [, key, kind] = FIELDS[i];
+    const raw = inv[key];
+    const text = kind === 'money' ? money(raw, inv.currency) : kind === 'date' ? day(raw) : raw === null || raw === undefined ? '' : String(raw);
+    const v = cells[i].querySelector('.v');
+    v.textContent = text || t('none');
+    v.classList.toggle('empty', !text);
+    cells[i].classList.add('in');
+    if (animate) await wait(70);
+  }
+}
+async function showChecks(inv, filled, animate) {
+  const items = [...$('checks').children];
+  const flags = flagList(inv);
+  let passed = 0;
+  for (let i = 0; i < CHECKS.length; i++) {
+    const bad = filled && CHECKS[i].codes.some((c) => flags.includes(c));
+    items[i].className = filled ? (bad ? 'problem' : 'pass') : '';
+    items[i].children[0].textContent = filled ? (bad ? '!' : '✓') : '';
+    items[i].children[1].textContent = t(CHECKS[i].key + (bad ? 'Bad' : ''));
+    if (filled && !bad) passed++;
+    if (filled && animate) await wait(110);
+  }
+  $('checksRight').textContent = filled ? `${passed} ${t('of')} ${CHECKS.length} ${t('passed')}` : '';
+}
+function select(inv, animate) {
+  selected = inv;
+  document.querySelectorAll('#rows tr').forEach((tr) => tr.classList.toggle('sel', tr.dataset.id === inv.id));
+  return showPath(inv, animate);
+}
+
+// ---------- Invoice list and summary numbers ----------
+function render(newIds) {
+  const body = $('rows');
+  body.replaceChildren();
+  const shown = invoices.filter((i) => filter === 'all' || i.status === filter);
+  $('empty').style.display = shown.length ? 'none' : 'block';
+
+  for (const inv of shown) {
+    const tr = el('tr', (newIds.includes(inv.id) ? 'new ' : '') + (selected && selected.id === inv.id ? 'sel' : ''));
+    tr.dataset.id = inv.id;
+    tr.onclick = () => { if (!busy) { select(inv, false); foot([el('b', '', inv.vendor || inv.fileName || ''), document.createTextNode(' · ' + (inv.invoiceNumber || ''))]); } };
+
+    const c1 = el('td');
+    c1.append(el('div', 'strong', inv.vendor || '–'), el('div', 'meta', inv.vendorVatId || inv.fileName || ''));
+    const c2 = el('td');
+    c2.append(el('div', '', inv.invoiceNumber || '–'), el('div', 'meta', (day(inv.invoiceDate) || '–') + '  ·  ' + t('due') + ' ' + (day(inv.dueDate) || '–')));
+    const c3 = el('td', 'hide-sm');
+    c3.append(el('span', 'chip plain', { xrechnung: t('srcXml'), zugferd: t('srcZf'), ai: t('srcAi') }[inv.source] || inv.source || ''));
+    const c4 = el('td');
+    const flags = flagList(inv);
+    if (!flags.length) c4.append(el('span', 'clean', '✓ ' + t('allGood')));
+    else c4.append(el('span', 'issues', '! ' + CHECKS.filter((c) => c.codes.some((x) => flags.includes(x))).map((c) => t(c.key + 'Bad')).join(' · ')));
+    const c5 = el('td', 'num');
+    c5.append(el('div', 'strong', money(inv.gross, inv.currency) || '–'),
+      el('div', 'meta', t('net') + ' ' + (money(inv.net, inv.currency) || '–') + '  ·  ' + t('tax') + ' ' + (money(inv.tax, inv.currency) || '–')));
+    const c6 = el('td');
+    c6.append(el('span', 'chip ' + ({ pending: 'warn', approved: 'ok', rejected: 'bad' }[inv.status] || ''), t(inv.status)));
+    const c7 = el('td');
+    if (inv.status === 'pending') {
+      const box = el('div', 'actions');
+      const a = el('button', 'btn approve', t('approve'));
+      const r = el('button', 'btn reject', t('reject'));
+      a.onclick = (e) => { e.stopPropagation(); decide(inv.id, 'approved', [a, r]); };
+      r.onclick = (e) => { e.stopPropagation(); decide(inv.id, 'rejected', [a, r]); };
+      box.append(a, r);
+      c7.append(box);
+    }
+    tr.append(c1, c2, c3, c4, c5, c6, c7);
+    body.append(tr);
+  }
+
+  const waiting = invoices.filter((i) => i.status === 'pending');
+  const approved = invoices.filter((i) => i.status === 'approved');
+  const mainCur = (invoices[0] && invoices[0].currency) || 'EUR';
+  const sum = (list) => list.filter((i) => (i.currency || 'EUR') === mainCur).reduce((s, i) => s + (Number(i.gross) || 0), 0);
+  $('kTotal').textContent = invoices.length;
+  $('kWaiting').textContent = waiting.length;
+  $('kWaitingHint').textContent = money(sum(waiting), mainCur);
+  $('kApproved').textContent = money(sum(approved), mainCur);
+  $('kApprovedHint').textContent = approved.length + ' ' + t('invoicesN');
+  $('kFlagged').textContent = invoices.reduce((n, i) => n + flagList(i).length, 0);
+}
+
+function setConn(ok) {
+  $('conn').className = 'conn ' + (ok ? 'live' : 'down');
+  $('connText').textContent = ok ? t('live') : t('offline');
+}
+function toast(msg, isErr) {
+  const n = $('toast');
+  n.textContent = msg;
+  n.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { n.className = 'toast'; }, 4500);
+}
+
+async function load() {
+  try {
+    const res = await fetch(API + '/list', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const list = (data.invoices || []).slice().sort((a, b) => String(b.receivedAt).localeCompare(String(a.receivedAt)));
+    const fresh = knownIds ? list.filter((i) => !knownIds.has(i.id)).map((i) => i.id) : [];
+    knownIds = new Set(list.map((i) => i.id));
+    invoices = list;
+    render(fresh);
+    setConn(true);
+    // Keep the workflow panel in step when the selected invoice was approved or rejected.
+    if (selected && !busy) {
+      const now = list.find((i) => i.id === selected.id);
+      if (now && now.status !== selected.status) select(now, false);
+    }
+  } catch (e) {
+    setConn(false);
+  }
+}
+
+async function decide(id, decision, buttons) {
+  buttons.forEach((b) => b.setAttribute('disabled', ''));
+  try {
+    // Sent as form data so the browser needs no extra permission request to n8n.
+    const res = await fetch(API + '/decision', { method: 'POST', body: new URLSearchParams({ id, decision }) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    await load();
+  } catch (e) {
+    toast(t('offline'), true);
+    buttons.forEach((b) => b.removeAttribute('disabled'));
+  }
+}
+
+// ---------- Upload ----------
+async function upload(file) {
+  busy = true;
+  selected = null;
+  resetFlow();
+  buildPanels();
+  document.querySelectorAll('#rows tr').forEach((tr) => tr.classList.remove('sel'));
+  setNode('trigger', 'active', file.name);
+  foot([document.createTextNode(t('sending') + ' '), el('b', '', file.name), document.createTextNode(' …')]);
+  const started = performance.now();
+  const form = new FormData();
+  form.append('file', file, file.name);
+  let status = 0;
+  try {
+    const res = await fetch(API + '/upload', { method: 'POST', body: form });
+    status = res.status;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) throw new Error(data.error || 'HTTP ' + res.status);
+    const secs = ((performance.now() - started) / 1000).toFixed(1); // real time n8n needed, measured before the replay
+    const inv = data.invoice;
+    selected = inv;
+    await showPath(inv, true);
+    foot([el('b', '', (inv.vendor || file.name) + ' · ' + (money(inv.gross, inv.currency) || '')),
+      document.createTextNode(' ' + t('finished') + ' ' + secs + ' ' + t('sec'))]);
+    await load();
+  } catch (e) {
+    // 400 = the file was not an invoice, 503 = the AI step has no key yet. Show the node where it stopped.
+    const reached = !status ? [] : status === 503 ? ['trigger', 'detect', 'route'] : ['trigger'];
+    const stopped = !status ? 'trigger' : status === 503 ? 'ai' : 'detect';
+    reached.forEach((n, i) => { setNode(n, 'done', n === 'trigger' ? file.name : n === 'route' ? t('iPlainPdf') : 'PDF'); if (i) setEdge(reached[i - 1] + '-' + n, 'done'); });
+    if (reached.length) setEdge(reached[reached.length - 1] + '-' + stopped, 'done');
+    if (status === 503) { ['xml'].forEach((n) => setNode(n, 'skip', t('iSkipped'))); setEdge('route-xml', 'skip'); }
+    setNode(stopped, 'fail', t('iFailed'));
+    foot([el('b', '', t('failed') + ': '), document.createTextNode(e.message)]);
+    toast(t('failed') + ': ' + e.message, true);
+  }
+  busy = false;
+}
+async function uploadAll(files) { for (const f of files) { await upload(f); if (files.length > 1) await wait(900); } }
+
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => uploadAll([...e.dataTransfer.files]));
+$('file').addEventListener('change', (e) => { uploadAll([...e.target.files]); e.target.value = ''; });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach((n) => { n.textContent = t(n.dataset.t || n.getAttribute('data-t')); });
+  document.querySelectorAll('#lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang));
+  buildPanels();
+  render([]);
+  if (selected) select(selected, false); else resetFlow();
+}
+$('lang').addEventListener('click', (e) => {
+  if (!e.target.dataset.lang) return;
+  lang = e.target.dataset.lang;
+  localStorage.setItem('inboxLang', lang);
+  applyLang();
+});
+$('filters').addEventListener('click', (e) => {
+  if (!e.target.dataset.f) return;
+  filter = e.target.dataset.f;
+  document.querySelectorAll('#filters button').forEach((b) => b.classList.toggle('on', b === e.target));
+  render([]);
+});
+
+buildFlow();
+applyLang();
+load().then(() => {
+  // Opening the page with #latest shows the newest invoice straight away.
+  if (location.hash === '#latest' && invoices[0]) select(invoices[0], false);
+});
+setInterval(load, REFRESH_MS);
+</script>
+</body>
+</html>
