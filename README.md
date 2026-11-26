@@ -6,7 +6,9 @@ It handles German and EU e-invoices (XRechnung, ZUGFeRD) as well as ordinary PDF
 
 ![Invoice Inbox dashboard with the live workflow](docs/dashboard.png)
 
-**Live demo:** add your Vercel address here after deploying. The demo runs the same reading and checking logic in the browser, so visitors can try it without installing anything. Ordinary PDFs need the full n8n version.
+**Live demo:** https://invoice-inbox-n8n.vercel.app
+
+The demo runs the same reading and checking logic in the browser, so visitors can try it without installing anything. Ordinary PDFs need the full n8n version.
 
 ## The problem it solves
 

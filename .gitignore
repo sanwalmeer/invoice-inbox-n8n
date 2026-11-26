@@ -3,3 +3,6 @@ package-lock.json
 .n8n/
 .env
 *.log
+
+.vercel
+.env*
