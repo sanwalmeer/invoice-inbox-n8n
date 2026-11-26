@@ -6,6 +6,8 @@ It handles German and EU e-invoices (XRechnung, ZUGFeRD) as well as ordinary PDF
 
 ![Invoice Inbox dashboard with the live workflow](docs/dashboard.png)
 
+**Live demo:** add your Vercel address here after deploying. The demo runs the same reading and checking logic in the browser, so visitors can try it without installing anything. Ordinary PDFs need the full n8n version.
+
 ## The problem it solves
 
 Every business receives invoices, and most still process them by hand: open the email, read the PDF, type the numbers into a spreadsheet or accounting tool, check them, and ask someone to approve the payment. That is slow, and mistakes cost real money.
@@ -47,6 +49,8 @@ The dashboard shows the workflow live: each n8n node lights up as the invoice pa
 |---|---|
 | `workflow/invoice-inbox.json` | The n8n workflow. Import it into any n8n |
 | `dashboard/index.html` | The dashboard: one HTML file, no build step, English and German |
+| `dashboard/demo-engine.js` | Demo mode for the public website: the same logic, running in the browser |
+| `vercel.json` | Settings for deploying the dashboard to Vercel as a static site |
 | `samples/` | 14 made-up test invoices in every supported format |
 | `start-n8n.cmd` | Starts n8n on Windows |
 

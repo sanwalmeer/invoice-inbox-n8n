@@ -79,6 +79,16 @@
   .drop .up { width: 52px; height: 52px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin-bottom: 8px; }
   .drop .big { font-size: 16.5px; font-weight: 650; }
   .drop .small { color: var(--muted); font-size: 13.5px; }
+  .left { display: grid; gap: 18px; grid-template-rows: 1fr auto; }
+  .left .drop { min-height: 190px; }
+  .samples { padding: 14px 16px 16px; }
+  .samples .st { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+  .samples .sb { display: flex; flex-wrap: wrap; gap: 7px; }
+  .samples button { all: unset; cursor: pointer; padding: 6px 11px; border-radius: 8px; font-size: 13px; font-weight: 620; background: var(--surface-2); border: 1px solid var(--line); transition: 0.15s; }
+  .samples button:hover { border-color: var(--accent); color: #cdd2ff; }
+  .samples button.ghost { background: none; color: var(--muted); font-weight: 500; }
+  .conn.link { text-decoration: none; cursor: pointer; }
+  .conn.link:hover { color: var(--text); border-color: var(--accent); }
   .formats { display: flex; gap: 6px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
   .tag { padding: 3px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); background: var(--surface-2); white-space: nowrap; }
 
@@ -195,6 +205,7 @@
     <div class="sub" data-t="subtitle">Invoices read, checked and ready for approval, automatically</div>
   </div>
   <div class="spacer"></div>
+  <a class="conn link" id="code" href="https://github.com/sanwalmeer/invoice-inbox-n8n" target="_blank" rel="noopener" hidden data-t="code">View the code</a>
   <div class="seg" id="lang"><button data-lang="en" class="on">EN</button><button data-lang="de">DE</button></div>
   <div class="conn" id="conn"><i></i><span id="connText">Connecting</span></div>
 </div>
@@ -220,6 +231,7 @@
   </section>
 
   <section class="stage">
+    <div class="left">
     <label class="card drop" id="drop">
       <input type="file" id="file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden multiple>
       <div class="up"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div>
@@ -227,6 +239,11 @@
       <div class="small" data-t="dropSmall">or click to choose a file</div>
       <div class="formats"><span class="tag">XRechnung XML</span><span class="tag">ZUGFeRD PDF</span><span class="tag" data-t="tagPdf">Any PDF</span></div>
     </label>
+    <div class="card samples" id="samples" hidden>
+      <div class="st" data-t="samplesTitle">No invoice at hand? Try a sample</div>
+      <div class="sb" id="sampleButtons"></div>
+    </div>
+    </div>
 
     <div class="card flow">
       <div class="card-head"><h2 data-t="flowTitle">Live workflow</h2><div class="right" data-t="flowRight">Running in n8n</div></div>
@@ -278,10 +295,18 @@
 </div>
 <div class="toast" id="toast"></div>
 
+<script src="demo-engine.js"></script>
 <script>
 // ---------- Settings ----------
 // Address of your n8n. Change it here, or open the page with ?api=https://your-n8n-address
-const API = (new URLSearchParams(location.search).get('api') || 'http://localhost:5678').replace(/\/$/, '') + '/webhook/invoice-inbox';
+const PARAMS = new URLSearchParams(location.search);
+const API = (PARAMS.get('api') || 'http://localhost:5678').replace(/\/$/, '') + '/webhook/invoice-inbox';
+// On a public website there is no n8n to talk to, so the page runs in demo mode:
+// demo-engine.js does the same reading and checking in the visitor's browser.
+const LOCAL = location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+const DEMO = PARAMS.has('demo') || (!LOCAL && !PARAMS.get('api'));
+const SAMPLES = [['sClean', '07-xrechnung-software.xml'], ['sPdf', '09-zugferd-electrician.pdf'], ['sWrong', '03-xrechnung-wrong-total.xml'],
+  ['sTwo', '10-xrechnung-two-problems.xml'], ['sOverdue', '08-xrechnung-overdue.xml']];
 const REFRESH_MS = 4000;
 const STEP_MS = 330;   // how long each node stays lit while the result is replayed
 const PACKET_MS = 260; // how long the dot takes to travel between two nodes
@@ -317,6 +342,11 @@ const T = {
     pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', allGood: 'All checks passed',
     due: 'Due', net: 'net', tax: 'tax', invoicesN: 'invoices', failed: 'Could not process the file',
     srcXml: 'XRechnung XML', srcZf: 'ZUGFeRD PDF', srcAi: 'PDF read by AI',
+    samplesTitle: 'No invoice at hand? Try a sample', sClean: 'Clean e-invoice', sPdf: 'PDF with XML inside', sWrong: 'Wrong total',
+    sTwo: 'Two problems', sOverdue: 'Overdue', clear: 'Clear list', code: 'View the code',
+    liveDemo: 'Demo mode', flowRightDemo: 'Demo: runs in your browser', iSavedDemo: 'stored in browser', sendingDemo: 'Working on',
+    finishedDemo: 'processed in your browser in',
+    footerDemo: 'Demo mode: the same reading and checking logic runs in your browser, and nothing is uploaded. The full version runs in n8n.',
   },
   de: {
     title: 'Rechnungseingang', subtitle: 'Rechnungen automatisch gelesen, geprüft und zur Freigabe bereit',
@@ -347,6 +377,11 @@ const T = {
     pending: 'Offen', approved: 'Freigegeben', rejected: 'Abgelehnt', allGood: 'Alle Prüfungen bestanden',
     due: 'Fällig', net: 'netto', tax: 'USt', invoicesN: 'Rechnungen', failed: 'Datei konnte nicht verarbeitet werden',
     srcXml: 'XRechnung XML', srcZf: 'ZUGFeRD PDF', srcAi: 'PDF, von KI gelesen',
+    samplesTitle: 'Keine Rechnung zur Hand? Beispiel testen', sClean: 'Saubere E-Rechnung', sPdf: 'PDF mit XML', sWrong: 'Falsche Summe',
+    sTwo: 'Zwei Probleme', sOverdue: 'Überfällig', clear: 'Liste leeren', code: 'Code ansehen',
+    liveDemo: 'Demo-Modus', flowRightDemo: 'Demo: läuft im Browser', iSavedDemo: 'im Browser gespeichert', sendingDemo: 'Verarbeite',
+    finishedDemo: 'im Browser verarbeitet in',
+    footerDemo: 'Demo-Modus: Dieselbe Lese- und Prüflogik läuft in Ihrem Browser, es wird nichts hochgeladen. Die Vollversion läuft in n8n.',
   },
 };
 // The five checks. Each lists the problem codes the workflow can send for it.
@@ -385,7 +420,7 @@ let knownIds = null;
 let selected = null;   // invoice shown in the workflow and result panels
 let busy = false;      // true while an upload is being shown
 const $ = (id) => document.getElementById(id);
-const t = (k) => T[lang][k] || k;
+const t = (k) => (DEMO && T[lang][k + 'Demo']) || T[lang][k] || k; // demo mode has its own wording for a few labels
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const locale = () => (lang === 'de' ? 'de-DE' : 'en-US');
 
@@ -623,6 +658,7 @@ function render(newIds) {
 }
 
 function setConn(ok) {
+  if (DEMO) ok = true;
   $('conn').className = 'conn ' + (ok ? 'live' : 'down');
   $('connText').textContent = ok ? t('live') : t('offline');
 }
@@ -636,9 +672,13 @@ function toast(msg, isErr) {
 
 async function load() {
   try {
-    const res = await fetch(API + '/list', { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
+    let data;
+    if (DEMO) data = { invoices: DemoEngine.list() };
+    else {
+      const res = await fetch(API + '/list', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      data = await res.json();
+    }
     const list = (data.invoices || []).slice().sort((a, b) => String(b.receivedAt).localeCompare(String(a.receivedAt)));
     const fresh = knownIds ? list.filter((i) => !knownIds.has(i.id)).map((i) => i.id) : [];
     knownIds = new Set(list.map((i) => i.id));
@@ -659,8 +699,11 @@ async function decide(id, decision, buttons) {
   buttons.forEach((b) => b.setAttribute('disabled', ''));
   try {
     // Sent as form data so the browser needs no extra permission request to n8n.
-    const res = await fetch(API + '/decision', { method: 'POST', body: new URLSearchParams({ id, decision }) });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (DEMO) DemoEngine.decide(id, decision);
+    else {
+      const res = await fetch(API + '/decision', { method: 'POST', body: new URLSearchParams({ id, decision }) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    }
     await load();
   } catch (e) {
     toast(t('offline'), true);
@@ -682,10 +725,15 @@ async function upload(file) {
   form.append('file', file, file.name);
   let status = 0;
   try {
-    const res = await fetch(API + '/upload', { method: 'POST', body: form });
-    status = res.status;
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.ok === false) throw new Error(data.error || 'HTTP ' + res.status);
+    let data;
+    if (DEMO) {
+      try { data = await DemoEngine.process(file); } catch (e) { status = e.status || 400; throw e; }
+    } else {
+      const res = await fetch(API + '/upload', { method: 'POST', body: form });
+      status = res.status;
+      data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) throw new Error(data.error || 'HTTP ' + res.status);
+    }
     const secs = ((performance.now() - started) / 1000).toFixed(1); // real time n8n needed, measured before the replay
     const inv = data.invoice;
     selected = inv;
@@ -737,13 +785,42 @@ $('filters').addEventListener('click', (e) => {
   render([]);
 });
 
+// Sample buttons: shown when the page is served from a website, where the sample files sit next to it.
+function buildSamples() {
+  if (!location.protocol.startsWith('http')) return;
+  $('samples').hidden = false;
+  const box = $('sampleButtons');
+  box.replaceChildren(...SAMPLES.map(([label, name]) => {
+    const b = el('button', '', t(label));
+    b.dataset.t = label;
+    b.onclick = async () => {
+      if (busy) return;
+      try {
+        const res = await fetch('../samples/' + name);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        uploadAll([new File([await res.blob()], name)]);
+      } catch (e) { toast(t('failed') + ': ' + e.message, true); }
+    };
+    return b;
+  }));
+  if (DEMO) {
+    const c = el('button', 'ghost', t('clear'));
+    c.dataset.t = 'clear';
+    c.onclick = () => { if (busy) return; DemoEngine.reset(); selected = null; knownIds = null; buildPanels(); resetFlow(); load(); };
+    box.append(c);
+  }
+}
+if (DEMO) $('code').hidden = false;
+buildSamples();
 buildFlow();
 applyLang();
 load().then(() => {
   // Opening the page with #latest shows the newest invoice straight away.
   if (location.hash === '#latest' && invoices[0]) select(invoices[0], false);
+  // A first-time visitor to the demo sees one sample run by itself, so the page is not empty.
+  if (DEMO && !invoices.length) setTimeout(() => { const b = $('sampleButtons').querySelector('button'); if (b && !busy) b.click(); }, 900);
 });
-setInterval(load, REFRESH_MS);
+setInterval(() => { if (!busy) load(); }, REFRESH_MS); // the list waits while an invoice is being shown, so the new row appears at the end
 </script>
 </body>
 </html>
